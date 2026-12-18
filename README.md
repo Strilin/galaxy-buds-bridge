@@ -52,6 +52,8 @@ the language of the Samsung app.
 - Three parts of the Samsung app open only with a mouse click while its window is in front: Search,
   the app's own settings (dark mode, connecting other earbuds) and the gesture tips. They hold no
   earbud settings, and the All settings tab lists what they are.
+- An earbud update from the PC may stop as soon as the copying starts, because the earbuds drop
+  the link. Updating from the phone, in the Galaxy Wearable app, worked in that case.
 - Finding lost earbuds and head tracking are features of the Galaxy Wearable app on the phone. The
   Windows app does not have them, so neither does the bridge.
 
