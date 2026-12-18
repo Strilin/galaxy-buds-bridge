@@ -29,8 +29,10 @@ CLICK_ONLY_AIDS = {"SearchImageButton": "explorer.click_only.search",
 
 # Battery texts of the home page. Without a number they only say "Left". Some translations
 # of the Samsung app say "to the left", so our own words are used.
+# With the earbuds out of the case the app uses the "Separated" ids.
 _BATTERY_AIDS = {"LeftBudBatteryCharge": "left", "RightBudBatteryCharge": "right",
-                 "CaseCharge": "case"}
+                 "SeparatedLeftBudBatteryCharge": "left",
+                 "SeparatedRightBudBatteryCharge": "right", "CaseCharge": "case"}
 _EQ_LABEL = re.compile(r"\d+k?")  # the frequencies under the equalizer sliders
 
 
