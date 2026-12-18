@@ -188,6 +188,7 @@ class Explorer:
         # Cells pressed in the explorer from the home page. The other tabs move the app
         # to their own pages, and the explorer has to come back to where the user was.
         self.path = []
+        self._shown = None  # title of the page the user sees in the list
 
     def reload(self) -> tuple:
         """Go back to the explorer's page, then scan it."""
@@ -206,6 +207,7 @@ class Explorer:
         title = _readable(heading.Name) if heading else tr("explorer.home")
         items = []
         _scan_children(self._app.core(), title, items)
+        self._shown = title
         return title, _tidy(items, title)
 
     def _after_change(self, wait: float) -> tuple:
@@ -213,8 +215,17 @@ class Explorer:
         time.sleep(wait)
         return self.scan()
 
+    def _check_page(self) -> None:
+        """Something else, such as the noise control shortcut, may have moved the app since
+        the list was read. Its items would then be gone, or be other ones."""
+        if self._shown is not None and self._title() == self._shown:
+            return
+        self.reload()
+        raise BridgeError("moved")
+
     def press(self, item: Item) -> tuple:
         """Open or press an item."""
+        self._check_page()
         if item.kind == TEXT:
             return self.scan()
         if not item.enabled:
@@ -234,6 +245,7 @@ class Explorer:
 
     def toggle(self, item: Item) -> tuple:
         """Flip the switch of an item without opening its page."""
+        self._check_page()
         if item.switch is None:
             return self.press(item)
         if not item.enabled:
@@ -242,6 +254,7 @@ class Explorer:
         return self._after_change(0.7)
 
     def adjust(self, item: Item, step: int) -> tuple:
+        self._check_page()
         if not item.enabled:
             raise BridgeError("disabled")
         pattern = item.control.GetRangeValuePattern()
@@ -249,6 +262,7 @@ class Explorer:
         return self._after_change(0.4)
 
     def back(self) -> tuple:
+        self._check_page()
         back = self._app.find(BACK)
         if back:
             back.GetInvokePattern().Invoke()

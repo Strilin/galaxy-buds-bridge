@@ -176,5 +176,6 @@
   "explorer.click_only.tips": "Tippek: a csippentés és a húzás használata. Csak a Samsung programban, egérrel nyílik meg; a súgóban is leírjuk.",
   "explorer.battery.left": "Bal fülhallgató: {value}%",
   "explorer.battery.right": "Jobb fülhallgató: {value}%",
-  "explorer.battery.case": "Tok: {value}%"
+  "explorer.battery.case": "Tok: {value}%",
+  "error.moved": "Az oldal közben megváltozott, újra betöltöttem. Nyomd meg még egyszer."
 }

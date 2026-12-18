@@ -176,5 +176,6 @@
   "explorer.click_only.tips": "Tips: how to pinch and swipe. Opens only with a mouse, in the Samsung app; the help describes it too.",
   "explorer.battery.left": "Left earbud: {value}%",
   "explorer.battery.right": "Right earbud: {value}%",
-  "explorer.battery.case": "Case: {value}%"
+  "explorer.battery.case": "Case: {value}%",
+  "error.moved": "The page changed in the meantime and was read again. Press it once more."
 }

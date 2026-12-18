@@ -226,6 +226,7 @@ class ExplorerPanel(wx.Panel):
         self.items = []
         self.title = None
         self.busy = False
+        self.quiet = False  # do not speak the next result
         self.heading = wx.StaticText(self, label=tr("tab.explorer"))
         self.list = wx.ListBox(self, style=wx.LB_SINGLE | wx.WANTS_CHARS)
         self.list.SetName(tr("tab.explorer"))
@@ -279,6 +280,9 @@ class ExplorerPanel(wx.Panel):
         if self:
             self.busy = False
             self.frame.show_error(key)
+            if key == "moved":  # back on the page, show it as it is now
+                self.quiet = True  # the message above is what the user needs to hear
+                self.reload()
 
     def reload(self):
         if not self.loaded:
@@ -305,8 +309,9 @@ class ExplorerPanel(wx.Panel):
         if labels:
             self.list.SetSelection(index)
         self.frame.set_message(tr("msg.loaded"))
-        if self.list.HasFocus():
+        if self.list.HasFocus() and not self.quiet:
             self.frame.speech.speak(labels[index] if same_page and labels else title)
+        self.quiet = False
 
     def stop(self):
         pass
