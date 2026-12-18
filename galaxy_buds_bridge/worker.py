@@ -1,5 +1,6 @@
 """One background thread that owns all UI Automation calls."""
 
+import itertools
 import logging
 import queue
 import threading
@@ -15,17 +16,21 @@ class Worker:
     def __init__(self, post):
         """post(function, *args) must run the function on the GUI thread."""
         self._post = post
-        self._jobs = queue.Queue()
+        self._jobs = queue.PriorityQueue()
+        self._order = itertools.count()  # first in, first out within one priority
         threading.Thread(target=self._run, name="uia", daemon=True).start()
 
-    def submit(self, job, on_done=None, on_error=None) -> None:
-        """Run job(); then on_done(result), or on_error(error key), on the GUI thread."""
-        self._jobs.put((job, on_done, on_error))
+    def submit(self, job, on_done=None, on_error=None, background: bool = False) -> None:
+        """Run job(); then on_done(result), or on_error(error key), on the GUI thread.
+
+        Background jobs wait until no other job is queued, so the user never waits for them.
+        """
+        self._jobs.put((1 if background else 0, next(self._order), job, on_done, on_error))
 
     def _run(self) -> None:
         with auto.UIAutomationInitializerInThread():
             while True:
-                job, on_done, on_error = self._jobs.get()
+                _, _, job, on_done, on_error = self._jobs.get()
                 try:
                     result = job()
                 except BridgeError as error:

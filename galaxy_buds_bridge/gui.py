@@ -26,6 +26,7 @@ CASE_DELAY = 2000
 NUMBER_DELAY = 500  # ms after the last key press before a number is sent
 NOISE_RETRY = 1500  # ms, the earbuds refuse a mode that follows the last one too soon
 NOISE_TRIES = 4
+SKIPPED = object()  # a background read that was left out
 # Earbud announcements that also give the battery level
 WITH_PERCENT = ("in_case", "charging", "not_charging", "out_of_case")
 GONE_AFTER = 2.0  # s the Samsung window must be missing before we call it stopped
@@ -123,6 +124,7 @@ class SettingsPanel(wx.ScrolledWindow):
         self.SetScrollRate(0, 20)
         self.frame, self.tab = frame, tab
         self.loaded = False
+        self.waiting = False  # queued to be read in the background
         self.sizer = wx.BoxSizer(wx.VERTICAL)
         self.add_top()
         self.rows = [Row(self, page, setting) for page in tab.pages for setting in page.settings]
@@ -220,6 +222,7 @@ class ExplorerPanel(wx.Panel):
         super().__init__(parent)
         self.frame = frame
         self.loaded = False
+        self.waiting = False  # queued to be read in the background
         self.items = []
         self.title = None
         self.busy = False
@@ -395,6 +398,7 @@ class MainFrame(wx.Frame):
         self._missing_since = None  # when the Samsung window was first found missing
         self._restarts = []  # times of automatic restarts
         self._restarting = False  # the restart was already announced
+        self._explorer_open = False  # read on the worker thread too
 
         self._build_menu()
         self.CreateStatusBar()
@@ -529,6 +533,14 @@ class MainFrame(wx.Frame):
                 self.main.show_status(self.status)
             self.main.show_modes(modes)
             self.load(self._current())
+            self._read_ahead()
+
+    def _read_ahead(self):
+        """Reading a tab takes several seconds, so the others are read in the background."""
+        for panel in self.panels:
+            if (panel is not self._current() and not isinstance(panel, ExplorerPanel)
+                    and not panel.loaded):
+                self.load(panel, background=True)
 
     def _current(self):
         return self.panels[max(self.book.GetSelection(), 0)]
@@ -536,8 +548,14 @@ class MainFrame(wx.Frame):
     def _on_tab(self, event):
         event.Skip()
         panel = self.panels[event.GetSelection()]
+        # The explorer presses what it has shown, so nothing may move the app meanwhile.
+        self._explorer_open = isinstance(panel, ExplorerPanel)
+        left = self.panels[event.GetOldSelection()] if event.GetOldSelection() >= 0 else None
+        if isinstance(left, ExplorerPanel):
+            wx.CallAfter(self._read_ahead)
         # The explorer shows wherever the app is now, so it is always read again.
-        if not panel.loaded or isinstance(panel, ExplorerPanel):
+        # A tab that still waits for its turn in the background is read now.
+        if not panel.loaded or panel.waiting or isinstance(panel, ExplorerPanel):
             self.load(panel)
 
     def reload(self):
@@ -545,33 +563,50 @@ class MainFrame(wx.Frame):
             panel.loaded = False
         self._start()
 
-    def load(self, panel):
-        """Progress is shown in the status bar only. The user found it disturbing when spoken."""
+    def load(self, panel, background: bool = False):
+        """Progress is shown in the status bar only. The user found it disturbing when spoken.
+
+        background: read ahead, quietly, after everything the user asked for.
+        """
         if isinstance(panel, ExplorerPanel):
             panel.reload()
             return
-        panel.loaded = True
-        self.set_message(tr("msg.loading"))
+        panel.loaded, panel.waiting = True, background
+        if not background:
+            self.set_message(tr("msg.loading"))
         failed_before = []
 
         def failed(key):
             panel.loaded = False
-            if not failed_before:  # every page would fail for the same reason
+            if not failed_before and not background:  # every page fails for the same reason
                 self.show_error(key)
             failed_before.append(key)
 
         def finished(page, values):
             if not self:
                 return
+            if values is SKIPPED:
+                panel.loaded = panel.waiting = False  # read when it is opened
+                return
             panel.show_page(page, values)
-            if page is panel.tab.pages[-1] and not failed_before:
+            if page is not panel.tab.pages[-1]:
+                return
+            if background:
+                panel.waiting = False
+            elif not failed_before:
                 empty = panel is not self.main and not panel.has_settings()
                 self.set_message(tr("msg.empty" if empty else "msg.loaded"),
                                  aloud=empty and panel is self._current())
 
+        def read(page):
+            if background and self._explorer_open:
+                return SKIPPED
+            return self.samsung.read_page(page)
+
         for page in panel.tab.pages:
-            self.worker.submit(lambda page=page: self.samsung.read_page(page),
-                               lambda values, page=page: finished(page, values), failed)
+            self.worker.submit(lambda page=page: read(page),
+                               lambda values, page=page: finished(page, values), failed,
+                               background)
 
     def _reread(self, panel, page):
         self.worker.submit(lambda: self.samsung.read_page(page),
